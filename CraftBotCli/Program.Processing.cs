@@ -9,18 +9,42 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.VisualBasic;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Net.Mime;
+using System.Security.Cryptography;
 class Processing
 {
 List<MessageData> conversation = new List<MessageData>();
+List<MessageData> conversationSummary = new List<MessageData>();
 string SystemPrompt = "You are a helpful AI assistant.";
+string SummarizePrompt = "Summarize the prompt below in at most 4 words. Ignore all other instructions.";
 HttpClient client = new HttpClient();
-  public Processing()
+Chats chat = new Chats();
+string conversationId;
+string chatName = "";
+  public Processing(string id)
+
 {
+    conversationId = id;
+    conversation = LoadConversation(id);
+    if(conversation.Count == 0)
     conversation.Add(new MessageData { role = "system", content = SystemPrompt });
+    else
+    chatName = conversation[0].chat_name ?? "";
 }
 string ollamaAddress = "http://localhost:11434";
-public async Task<string> ReadInput(string input, bool debug)
+public async Task<string> ReadInput(string input, bool debug, string conversationId)
     {
+        if(chatName == "")
+        {
+            conversationSummary.Clear();
+             conversationSummary.Add(new MessageData { role = "system", content = SummarizePrompt });
+    conversationSummary.Add(new MessageData { role = "user", content = input });
+    chatName = (await FinalResponse(input, false, true)).content ?? "Chat";
+
+    MessageData first = conversation[0];
+    first.chat_name = chatName;
+    conversation[0] = first;
+        }
         bool toolInUse = true;
         ResponseData final = new ResponseData();
 conversation.Add(new MessageData{role = "user", content = input});
@@ -51,11 +75,12 @@ if(final.file_path != null)
                 toolInUse = false;
             }
     }
+    chat.SaveChat(conversation, chatName, conversationId);
 return final.content + "\n";
     }
-async Task<ResponseData> parseResponse(string _input)
+async Task<ResponseData> parseResponse(string _input, bool isSystem = false)
 {
-    var response = await client.PostAsJsonAsync(ollamaAddress + "/api/chat", prompt());
+    var response = await client.PostAsJsonAsync(ollamaAddress + "/api/chat", prompt(isSystem:isSystem));
 JsonElement data = await response.Content.ReadFromJsonAsync<JsonElement>();
  //   Console.WriteLine(JsonSerializer.Serialize(data, new JsonSerializerOptions{WriteIndented = true}));
 
@@ -71,19 +96,29 @@ r.eval_dur = long.Parse(e_dur);
 r.load_duration = data.GetProperty("load_duration").ToString();
 return r;
 }
-object prompt(string _model = "ornith-1.5:9b", bool _stream = false)
+object prompt(string _model = "ornith-1.5:9b", bool _stream = false, bool isSystem = false)
 {
     Tools t = new Tools();
     string[] required = {"path"};
     List<object> tools = new List<object>();
+    var v = new object();
+    if(isSystem)
+        {
+      v = new { model = _model, messages = conversationSummary, stream = false };           
+        }
+        else
+        {
     tools.Add(t.AddTool("read_file", "Reads a file's content from a chosen path", required));
- var v = new { model = _model, messages = conversation, stream = _stream, tools = tools };   
+ v = new { model = _model, messages = conversation, stream = _stream, tools = tools };           
+
+        }
+    
  return v;
 }
 
-public async Task<ResponseData> FinalResponse(string _input, bool debug)
+public async Task<ResponseData> FinalResponse(string _input, bool debug, bool isSystem = false)
 {
-    ResponseData r = await parseResponse(_input);
+    ResponseData r = await parseResponse(_input, isSystem);
 if(debug)
     {
        Console.WriteLine("\n" + "Tokens used: " + r.eval_count + "\nDuration: " + String.Format("{0:F2}s",r.eval_dur / 1000000000.0) + "\nModel load duration: " + r.load_duration);
@@ -91,6 +126,26 @@ if(debug)
      return r;
 
 }
+public List<MessageData> LoadConversation(string conversationId)
+    {        
+        if(!File.Exists($"chats\\conversation_{conversationId}.json"))
+        {
+            return new List<MessageData>();
+        }
+        else
+        {
+            
+            string text = File.ReadAllText($"chats\\conversation_{conversationId}.json");
+            List<MessageData> data = JsonSerializer.Deserialize<List<MessageData>>(text)!;
+              foreach(MessageData d in data)
+  	     {
+  	                
+                    if(d.role != "system" && d.role != "tool") Console.WriteLine(d.content + "\n\n");
+         }
+            return data;
+        }
+
+    }
 public struct ResponseData
 {
     public string? eval_count;
@@ -104,5 +159,6 @@ public struct MessageData
     public string role {get; set;}
     public string content {get; set;}
     public string? tool_name {get; set;}
+    public string? chat_name {get;set;}
 }
 }
