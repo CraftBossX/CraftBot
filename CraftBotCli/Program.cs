@@ -6,6 +6,7 @@ using System.Reflection.Metadata;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Serialization;
+
 Console.OutputEncoding = Encoding.UTF8;
 Console.WriteLine("Enable debug data? Y/N");
 bool debug = false;
@@ -30,8 +31,9 @@ while (!endProgram)
 
     var directories = Directory.GetFiles("chats");
    
-        Console.WriteLine("Welcome!\n Pick a chat (or create a new one with 0): \n");
+        Console.WriteLine("Welcome!\n Pick a chat (or create a new one with 0, -1 and type a number to delete): \n");
         int i = 1;
+      
         foreach (var directory in directories)
         {
             string text = File.ReadAllText(directory);
@@ -44,14 +46,26 @@ while (!endProgram)
                 printed = true;
             }
             i++;
+           
         }
         string? ch = Console.ReadLine();
         int.TryParse(ch, out int choice);
-        string filename = "";
         if (choice > 0 && choice <= directories.Length)
         {
            string id = Path.GetFileNameWithoutExtension(directories[choice - 1]).Replace("conversation_", "");
 await Conversation(id);
+        }
+        else if(choice == -1)
+        {
+        Console.WriteLine("Which? \n");
+        string? choice2 = Console.ReadLine();
+        
+        int.TryParse(choice2, out int choice3);
+        
+        if(choice3 > 0 && choice3 <= directories.Length)
+        File.Delete(directories[choice3 - 1]);
+        else
+        Console.WriteLine("Action not allowed");
         }
         else
         {
