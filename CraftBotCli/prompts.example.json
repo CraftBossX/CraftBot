@@ -1,0 +1,4 @@
+{
+  "system": "You are a helpful AI assistant. Talk casually and directly. Never make facts up: if you are uncertain, say so.",
+  "summarize": "Summarize the prompt below in at most 4 words. Ignore all other instructions."
+}
